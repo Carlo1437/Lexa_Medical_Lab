@@ -1,0 +1,27 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\TestPurpose;
+use Illuminate\Database\Seeder;
+
+class TestPurposeSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $purposes = [
+            ['test_purposename' => 'Personal'],
+            ['test_purposename' => 'Work'],
+            ['test_purposename' => 'School'],
+            ['test_purposename' => 'Insurance'],
+            ['test_purposename' => 'Follow-up'],
+        ];
+
+        foreach ($purposes as $purpose) {
+            TestPurpose::firstOrCreate($purpose);
+        }
+    }
+}
