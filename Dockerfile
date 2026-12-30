@@ -1,9 +1,10 @@
 # Stage 1: PHP build stage
-FROM php:8.2-fpm AS php_builder
+FROM php:8.3-fpm AS php_builder
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y unzip libzip-dev zip curl
-RUN docker-php-ext-install pdo pdo_mysql zip
+RUN apt-get update && apt-get install -y unzip libzip-dev zip curl \
+    && docker-php-ext-install pdo pdo_mysql zip \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY . .
@@ -39,12 +40,12 @@ COPY --from=php_builder /app/vendor/tightenco/ziggy ./vendor/tightenco/ziggy
 RUN npm run build
 
 
-# Stage 3: Runtime
+# Stage 3: Runtime (Nginx + PHP-FPM in a single container for Render)
 FROM php:8.3-fpm AS php_runtime
 WORKDIR /var/www
 
-RUN apt-get update && apt-get install -y \
-    unzip libpng-dev libonig-dev libxml2-dev zip curl \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    nginx unzip libpng-dev libonig-dev libxml2-dev zip curl \
     libpq-dev \
     && docker-php-ext-install \
         pdo_mysql \
@@ -54,14 +55,20 @@ RUN apt-get update && apt-get install -y \
         exif \
         pcntl \
         bcmath \
-        gd
+        gd \
+    && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled/default
 
 COPY --from=php_builder /app /var/www
 COPY --from=node_builder /app/public/build /var/www/public/build
 
-# Ensure the entrypoint script is copied from build context, not a potentially-missing relative location
-COPY ./entrypoint.sh /var/www/entrypoint.sh
-RUN chmod +x /var/www/entrypoint.sh
+COPY ./docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY ./docker/php-fpm/zz-render.conf /usr/local/etc/php-fpm.d/zz-render.conf
 
-EXPOSE 9000
+# Ensure the entrypoint script is copied from build context with Unix line endings
+COPY ./entrypoint.sh /var/www/entrypoint.sh
+RUN sed -i 's/\r$//' /var/www/entrypoint.sh \
+    && chmod +x /var/www/entrypoint.sh
+
+ENV PORT=10000
+EXPOSE 10000
 ENTRYPOINT ["/var/www/entrypoint.sh"]
